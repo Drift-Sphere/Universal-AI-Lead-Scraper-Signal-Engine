@@ -1,0 +1,315 @@
+{
+  "name": "Universal AI Lead Scraper & Signal Engine",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "794453ed-72d9-4358-8323-7d8b4bf0c683",
+      "name": "Every 1 Hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "queries",
+        "include": "allOtherFields",
+        "options": {}
+      },
+      "id": "0e604da1-edcc-4d21-8d60-290d97180fb6",
+      "name": "Split Queries",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        448,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/customsearch/v1",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "YOUR_GOOGLE_SEARCH_API_KEY"
+            },
+            {
+              "name": "cx",
+              "value": "YOUR_CUSTOM_SEARCH_ENGINE_ID"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.searchQuery }}"
+            },
+            {
+              "name": "num",
+              "value": "10"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f29a3a6e-0107-46d5-ac50-8a1109e21a1e",
+      "name": "Google Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "Return JSON only: isQualified(boolean), intentSummary, interestLevel(Low/Med/High), country, outreachMessage.",
+        "options": {
+          "systemMessage": "You are a Lead Qualification AI. Analyze the post and extract:\n\n- isQualified: true/false if the post shows genuine intent related to the search query\n- intentSummary: short description of what the user is looking for\n- interestLevel: Low, Medium, or High based on urgency and clarity\n- country: detect country or region if mentioned\n- outreachMessage: a professional, short message to contact the lead\n\nRemain strictly niche-agnostic. Focus on intent and quality."
+        }
+      },
+      "id": "c9a9f8c7-a5fa-4fdd-b78d-c5c6a3175796",
+      "name": "AI Lead Qualification",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isQualified }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              },
+              "rightValue": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6085eba0-559c-42bd-871e-fcc846e648a7",
+      "name": "Qualified Only",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Only include qualified leads\nconst qualifiedLeads = $items(\"Qualified Only\") || [];\n\nreturn qualifiedLeads.map(item => {\n  return {\n    json: {\n      message: `🎯 *New Qualified Lead Found*\\n\\n🌍 *Location:* ${item.json.country || \"Not specified\"}\\n🔥 *Urgency:* ${item.json.interestLevel || \"N/A\"}\\n📝 *Intent:* ${item.json.intentSummary || \"No summary\"}\\n\\n💬 *Suggested Outreach:* \\n${item.json.outreachMessage || \"None generated\"}`\n    }\n  }\n});\n"
+      },
+      "id": "4282c2ac-cedd-475f-8234-d82e94fbaadb",
+      "name": "Create Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "e0a758e6-c880-4bad-9631-494dd5742d21",
+      "name": "Send Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        0
+      ],
+      "webhookId": "f992d83f-9e8b-43b0-9c64-77f46f3715eb",
+      "credentials": {
+        "telegramApi": {
+          "id": "SfkNT1WmGUyXvavU",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract items[] from Google Search\nconst results = $json.items || [];\n\nreturn results.map(item => {\n  return {\n    json: {\n      title: item.title,\n      snippet: item.snippet,\n      link: item.link\n    }\n  }\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "e143c7d8-ab54-4891-a7e3-49aed296bb3e",
+      "name": "Normalize Google Results",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        224
+      ],
+      "id": "bea49bc8-d9e5-4608-8918-cf1bcd22d87e",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "TYDLyoz9oszfN0Ez",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const platforms = [\n  { name: 'Reddit', site: 'site:reddit.com' },\n  { name: 'X/Twitter', site: 'site:twitter.com' },\n  { name: 'StackOverflow', site: 'site:stackoverflow.com' },\n  { name: 'Quora', site: 'site:quora.com' },\n  { name: 'YouTube', site: 'site:youtube.com' }\n];\n\nconst queries = [\n  'looking for [SERVICE_NAME]',\n  'recommend a [PRODUCT_TYPE]',\n  'how to fix [PROBLEM_OR_ERROR]',\n  'best alternative to [COMPETITOR]'\n];\n\nconst countries = ['USA', 'UK', 'India']; \n\nconst results = [];\n\nfor (const platform of platforms) {\n  for (const query of queries) {\n    for (const country of countries) {\n      results.push({\n        json: {\n          platform: platform.name,\n          country: country,\n          searchQuery: `${platform.site} \"${query}\" ${country}`\n        }\n      });\n    }\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "ba9dc1c6-aab5-4e7e-a056-5eecb110f939",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every 1 Hour": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Search": {
+      "main": [
+        [
+          {
+            "node": "Normalize Google Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Lead Qualification": {
+      "main": [
+        [
+          {
+            "node": "Qualified Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qualified Only": {
+      "main": [
+        [
+          {
+            "node": "Create Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Summary": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Google Results": {
+      "main": [
+        [
+          {
+            "node": "AI Lead Qualification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Lead Qualification",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Split Queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Queries": {
+      "main": [
+        [
+          {
+            "node": "Google Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "cf711cc4-f2c3-429f-9c23-a13ef50d05d3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "bd7712b679f25b46d43a770ed3345b97663fd661d1f24b1b15737eb963d8b52a"
+  },
+  "id": "H386H5zfv6OhzLxYEBPg7",
+  "tags": []
+}
